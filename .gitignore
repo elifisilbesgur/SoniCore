@@ -1,0 +1,13 @@
+# Şifreler ve gizli bilgiler (Wi-Fi, MQTT, Telegram)
+secrets.h
+
+# Derleme çıktıları
+build/
+*.bin
+*.elf
+*.map
+
+# İşletim sistemi / editör dosyaları
+.DS_Store
+Thumbs.db
+.vscode/

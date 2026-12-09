@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SoniCore Paneli</title>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1c1f24; --muted: #6b7280;
+    --border: #e3e5e8; --accent: #2563eb; --ok: #16a34a; --warn: #d97706; --bad: #dc2626;
+    --chip-bg: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111318; --card: #1a1d24; --text: #e8eaed; --muted: #9aa0a6;
+      --border: #2a2e37; --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+      --chip-bg: #1e2638;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px 16px 40px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 1.4rem; margin: 0; }
+  h1 small { display: block; font-size: .8rem; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .durumlar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
+          background: var(--chip-bg); font-size: .85rem; }
+  .nokta { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .nokta.ok { background: var(--ok); } .nokta.bad { background: var(--bad); } .nokta.warn { background: var(--warn); }
+  .ayar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: var(--card);
+          border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 16px; font-size: .9rem; }
+  .ayar input { flex: 1; min-width: 160px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--border);
+                background: var(--bg); color: var(--text); font: inherit; }
+  .ayar button { padding: 7px 14px; border-radius: 8px; border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  .kartlar { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kart { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+  .kart .etiket { font-size: .8rem; color: var(--muted); }
+  .kart .deger { font-size: 1.7rem; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .kart .alt { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+  .ikili { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .ikili { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; }
+  .panel h2 { font-size: 1rem; margin: 0 0 10px; }
+  .grafik { position: relative; height: 260px; }
+  ul.olaylar { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+  ul.olaylar li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .88rem; }
+  ul.olaylar li:last-child { border-bottom: 0; }
+  .rozet { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; }
+  .zaman { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bos { color: var(--muted); font-size: .88rem; padding: 8px 0; }
+  footer { margin-top: 18px; font-size: .78rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>SoniCore İzleme Paneli
+      <small>İşitme engelliler için akıllı ev sesi tanıma cihazı</small></h1>
+    <div class="durumlar">
+      <span class="chip"><span class="nokta" id="brokerNokta"></span><span id="brokerYazi">Broker: bağlanıyor…</span></span>
+      <span class="chip"><span class="nokta" id="cihazNokta"></span><span id="cihazYazi">Cihaz: bilinmiyor</span></span>
+    </div>
+  </header>
+
+  <div class="ayar">
+    <label for="onek">Konu öneki:</label>
+    <input id="onek" placeholder="sonicore-x7k2" spellcheck="false">
+    <button id="uygula">Uygula</button>
+  </div>
+
+  <section class="kartlar">
+    <div class="kart"><div class="etiket">Ses seviyesi</div><div class="deger" id="ses">–</div><div class="alt">son 1 saniyenin en yükseği</div></div>
+    <div class="kart"><div class="etiket">Kişi odada mı?</div><div class="deger" id="odada">–</div><div class="alt">PIR (son 30 sn)</div></div>
+    <div class="kart"><div class="etiket">Wi-Fi sinyali</div><div class="deger" id="rssi">–</div><div class="alt" id="rssiYorum">dBm</div></div>
+    <div class="kart"><div class="etiket">Çalışma süresi</div><div class="deger" id="sure">–</div><div class="alt">cihaz açıldığından beri</div></div>
+    <div class="kart"><div class="etiket">Olay sayısı</div><div class="deger" id="olaySayisi">0</div><div class="alt">bu oturumda</div></div>
+  </section>
+
+  <div class="ikili">
+    <section class="panel">
+      <h2>Canlı ses seviyesi (son 60 sn)</h2>
+      <div class="grafik"><canvas id="grafik"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Olay geçmişi</h2>
+      <ul class="olaylar" id="olaylar"><li class="bos">Henüz olay yok. Cihazın yanında alkışlayın.</li></ul>
+    </section>
+  </div>
+
+  <footer>SoniCore · ESP32-S3 → MQTT (HiveMQ herkese açık broker) → bu panel</footer>
+</main>
+
+<script>
+const BROKER = "wss://mqtt-dashboard.com:8884/mqtt";   // HiveMQ herkese açık broker (broker.hivemq.com ile aynı)
+const VARSAYILAN_ONEK = "sonicore-x7k2";
+const NOKTA_SAYISI = 60;
+
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let onek = VARSAYILAN_ONEK;
+try { onek = localStorage.getItem("sonicore-onek") || VARSAYILAN_ONEK; } catch (e) {}
+$("onek").value = onek;
+
+let olaySayisi = 0;
+let sonMesaj = 0;
+let istemci = null;
+
+// ---- Grafik ----
+const grafik = new Chart($("grafik"), {
+  type: "line",
+  data: { labels: Array(NOKTA_SAYISI).fill(""),
+          datasets: [{ data: Array(NOKTA_SAYISI).fill(null), borderColor: css("--accent"),
+                       backgroundColor: "transparent", borderWidth: 2, pointRadius: 0, tension: 0.25 }] },
+  options: {
+    animation: false, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: css("--muted"), maxTicksLimit: 6 } },
+      y: { beginAtZero: true, grid: { color: css("--border") }, ticks: { color: css("--muted") } }
+    }
+  }
+});
+
+function grafigeEkle(deger) {
+  const ds = grafik.data.datasets[0].data;
+  ds.push(deger); ds.shift();
+  grafik.data.labels.push(new Date().toLocaleTimeString("tr-TR")); grafik.data.labels.shift();
+  grafik.update();
+}
+
+// ---- Yardımcılar ----
+function nokta(id, sinif) { $(id).className = "nokta" + (sinif ? " " + sinif : ""); }
+
+function sureYaz(sn) {
+  const s = Math.floor(sn / 3600), d = Math.floor((sn % 3600) / 60), n = sn % 60;
+  return s > 0 ? `${s}s ${d}dk` : `${d}dk ${n}sn`;
+}
+
+function rssiYorum(r) {
+  if (r >= -60) return "çok iyi";
+  if (r >= -75) return "yeterli";
+  return "zayıf";
+}
+
+function cihazDurumu(cevrimici) {
+  nokta("cihazNokta", cevrimici ? "ok" : "bad");
+  $("cihazYazi").textContent = cevrimici ? "Cihaz: çevrimiçi" : "Cihaz: çevrimdışı";
+}
+
+function olayEkle(o) {
+  const liste = $("olaylar");
+  const bos = liste.querySelector(".bos");
+  if (bos) bos.remove();
+  const li = document.createElement("li");
+  const renk = o.odada ? css("--warn") : css("--bad");
+  const aksiyon = o.odada ? "Titreşim + LED uyarısı verildi" : "Kişi odada değil → telefon bildirimi";
+  const tur = o.tur === "yuksek_ses" ? "Yüksek ses" : (o.tur || "Olay");
+  li.innerHTML = `<span class="rozet" style="background:${renk}"></span>
+    <div><strong>${tur}</strong> <span class="zaman">${new Date().toLocaleTimeString("tr-TR")}</span><br>
+    <span>${aksiyon}</span> · <span class="zaman">seviye ${o.seviye ?? "–"}</span></div>`;
+  liste.prepend(li);
+  while (liste.children.length > 50) liste.lastChild.remove();
+  $("olaySayisi").textContent = ++olaySayisi;
+}
+
+// ---- MQTT ----
+function baglan() {
+  if (istemci) { istemci.end(true); }
+  nokta("brokerNokta", "warn");
+  $("brokerYazi").textContent = "Broker: bağlanıyor…";
+
+  istemci = mqtt.connect(BROKER, {
+    clientId: "sonicore-panel-" + Math.random().toString(16).slice(2, 10),
+    clean: true, reconnectPeriod: 3000, connectTimeout: 10000, protocolVersion: 4
+  });
+
+  istemci.on("connect", () => {
+    nokta("brokerNokta", "ok");
+    $("brokerYazi").textContent = "Broker: bağlı";
+    istemci.subscribe(`${onek}/cihaz1/#`);
+  });
+  istemci.on("reconnect", () => { nokta("brokerNokta", "warn"); $("brokerYazi").textContent = "Broker: yeniden bağlanıyor…"; });
+  istemci.on("close", () => { nokta("brokerNokta", "bad"); $("brokerYazi").textContent = "Broker: bağlantı yok"; });
+  istemci.on("error", (h) => {
+    console.error("MQTT hatası:", h);
+    nokta("brokerNokta", "bad");
+    $("brokerYazi").textContent = "Broker hatası: " + (h && h.message ? h.message : h);
+  });
+
+  istemci.on("message", (konu, mesaj) => {
+    const metin = mesaj.toString();
+    if (konu.endsWith("/cevrimici")) { cihazDurumu(metin === "1"); return; }
+    let veri;
+    try { veri = JSON.parse(metin); } catch (e) { return; }
+
+    if (konu.endsWith("/durum")) {
+      sonMesaj = Date.now();
+      cihazDurumu(true);
+      $("ses").textContent = veri.ses;
+      $("odada").textContent = veri.odada ? "Evet" : "Hayır";
+      $("odada").style.color = veri.odada ? css("--ok") : css("--muted");
+      $("rssi").textContent = veri.rssi;
+      $("rssiYorum").textContent = "dBm · " + rssiYorum(veri.rssi);
+      $("sure").textContent = sureYaz(veri.sure);
+      grafigeEkle(veri.ses);
+    } else if (konu.endsWith("/olay")) {
+      olayEkle(veri);
+    }
+  });
+}
+
+// 5 sn boyunca durum mesajı gelmezse cihazı çevrimdışı say
+setInterval(() => {
+  if (sonMesaj && Date.now() - sonMesaj > 5000) cihazDurumu(false);
+}, 1000);
+
+$("uygula").addEventListener("click", () => {
+  onek = $("onek").value.trim() || VARSAYILAN_ONEK;
+  try { localStorage.setItem("sonicore-onek", onek); } catch (e) {}
+  olaySayisi = 0; $("olaySayisi").textContent = "0";
+  baglan();
+});
+
+baglan();
+</script>
+</body>
+</html>
