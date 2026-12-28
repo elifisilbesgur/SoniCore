@@ -48,6 +48,20 @@ Kartın üstündeki **IN-OUT** pedleri (RGB LED'in yanında, 10–11 numaralı p
 
 - PIR ilk açılışta 30–60 saniye ısınır; bu sürede çıkışı kararsızdır.
 - PIR ayarları: zaman düğmesi en solda (~3 sn), jumper **H** konumunda.
-- INMP441'in pinleri lehimsiz gelir; kalıcı kurulumda lehimlenmesi gerekir.
 - PIR'ın ESP32'den bağımsız testi için `firmware/tests/04b_pir_arduino_uno` kullanılabilir.
-- Mikrofonun pinleri henüz lehimlenmedi; şu an kablo uçları doğrudan deliklere bastırılarak kullanılıyor.
+- INMP441'in pinleri lehimsiz gelir. Lehimsiz kullanımda bağlantı kopabiliyor (kayıtlar tamamen sessiz çıkıyor); kalıcı kurulumda mutlaka lehimlenmelidir.
+- Motor titreşimi masaya geçince mikrofon tıkırtıyı duyabilir; cihaz yumuşak bir zemine konmalı, mikrofonun altına sünger konmalıdır.
+- Powerbank ile çalıştırırken bazı powerbank'ler düşük akımda kendini kapatır; ana kodda Wi-Fi güç tasarrufu bu yüzden kapalıdır.
+
+## LED renkleri
+
+| Renk | Anlamı |
+|---|---|
+| Mor | Ortam sakin |
+| Yeşil | Hareket var (kişi odada) |
+| Soluk mavi | Sessiz mod |
+| Parlak mavi | Kapı |
+| Sarı | Bebek |
+| Kırmızı, yanıp sönen | Alarm |
+
+![Devre şeması](devre_semasi.png)

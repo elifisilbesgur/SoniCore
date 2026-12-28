@@ -1,100 +1,103 @@
-# SoniCore: İşitme Engelliler İçin Akıllı Ev Sesi Tanıma Cihazı
+# SesGör (SoniCore): İşitme Engelliler İçin Ev Sesi Tanıma ve Uyarı Cihazı
 
-Gömülü Sistemler Final Projesi, 2026–2027 Güz
+Gömülü Sistemler Final Projesi · Balıkesir Üniversitesi Bilgisayar Mühendisliği · 2026–2027 Güz
 
-İşitme engelli bireylerin evdeki kritik sesleri (kapı zili, bebek ağlaması, duman/yangın alarmı) fark edebilmesi için geliştirilen bir cihaz. Mikrofondan alınan sesler **ESP32-S3** üzerinde çalışan bir TinyML modeliyle cihazın içinde (edge AI) sınıflandırılır. Kullanıcı odadaysa **titreşim** ve sese özel **renkli ışıkla**, odada değilse **telefon bildirimiyle** uyarılır. Olaylar bir **web panelinde** canlı izlenir.
+İşitme engelli bireylerin evdeki kritik sesleri fark edebilmesi için geliştirilen bir cihaz. **ESP32-S3** üzerindeki bir TinyML modeli, **INMP441** mikrofondan gelen sesi cihazın içinde (buluta göndermeden) dört sınıfa ayırır: **kapı vurma, bebek ağlaması, alarm, arka plan**. Ses algılanınca:
+
+- **RGB LED** sese özel renge döner (kapı: mavi · bebek: sarı · alarm: kırmızı yanıp sönen),
+- **PIR** sensörü kişinin odada olduğunu görüyorsa **titreşim motoru** çalışır,
+- **Telegram** ile telefona bildirim gider,
+- olay **MQTT** ile **web paneline** düşer.
 
 ![Blok diyagram](docs/blok_diyagram.png)
 
 ## Takım: SoniCore
 
-- Elif Işıl Beşgür
-- Burak Mert
-- Zahide Torun
+| Üye | Sorumluluk |
+|---|---|
+| Elif Işıl Beşgür | Donanım ve gömülü yazılım |
+| Burak Mert | Veri seti ve TinyML modeli |
+| Zahide Torun | MQTT, web paneli ve bildirimler |
 
 ## Donanım
 
-| Bileşen | Model | Görev |
+| Bileşen | Model | Bağlantı |
 |---|---|---|
-| Mikrodenetleyici | ESP32-S3-DevKitC-1 N16R8 | Ses işleme, TinyML, Wi-Fi |
-| Ses sensörü | INMP441 I²S MEMS mikrofon | Ortam sesini dinleme |
-| Hareket sensörü | HC-SR501 PIR | Odada kişi varlığı |
-| Aktüatör | Titreşim motoru modülü | Dokunsal uyarı |
-| Aktüatör | KY-016 RGB LED | Renk kodlu görsel uyarı |
+| Mikrodenetleyici | ESP32-S3-DevKitC-1 N16R8 | USB 5 V |
+| Mikrofon | INMP441 I²S MEMS | SCK→GPIO4, WS→GPIO5, SD→GPIO6, VDD→3V3, L/R→GND |
+| Hareket sensörü | HC-SR501 PIR | OUT→GPIO7, VCC→5V |
+| Aktüatör | Titreşim motoru modülü | IN→GPIO15, VCC→5V |
+| Görsel uyarı | KY-016 RGB LED | R/G/B→GPIO16/17/18 |
 
-Renk kodları: **mavi** = kapı zili, **sarı** = bebek ağlaması, **kırmızı (yanıp sönen)** = alarm
+Ayrıntılar: [docs/baglanti_semasi.md](docs/baglanti_semasi.md) · Devre şeması: [docs/devre_semasi.png](docs/devre_semasi.png)
 
-Pin bağlantıları için: [docs/baglanti_semasi.md](docs/baglanti_semasi.md)
+### LED renkleri
+
+| Renk | Anlamı |
+|---|---|
+| Mor | Ortam sakin, cihaz dinliyor |
+| Yeşil | Hareket algılandı (kişi odada) |
+| Soluk mavi | Sessiz mod |
+| Parlak mavi | Kapı |
+| Sarı | Bebek ağlaması |
+| Kırmızı, yanıp sönen | Alarm |
 
 ## Klasör yapısı
 
 ```
 SoniCore/
-├── docs/
-│   ├── blok_diyagram.png
-│   └── baglanti_semasi.md
-├── panel/
-│   └── index.html             # Web izleme paneli (tarayıcıda açılır)
-└── firmware/
-    ├── 08_mqtt/               # Ana kod: sensörler + MQTT
-    └── tests/                 # Donanım test kodları (sırayla)
-        ├── 01_kart_testi/
-        ├── 02_rgb_led/
-        ├── 03_titresim_motoru/
-        ├── 04_pir/
-        ├── 04b_pir_arduino_uno/
-        ├── 05_mikrofon/
-        ├── 06_wifi/
-        └── 07_uyari_mantigi/   # Tüm modüller birlikte, uyarı mantığı
+├── docs/                    # Diyagramlar, devre şeması, panel görüntüsü, model sonuçları
+├── firmware/
+│   ├── 09_sonicore/         # ANA KOD: ses tanıma + uyarılar + MQTT + Telegram
+│   ├── 10_kayit/            # Model eğitimi için cihazdan WAV kaydı alan web sunucusu
+│   ├── 08_mqtt/             # Ara sürüm: sensörler + MQTT (ses tanıma yok)
+│   └── tests/               # 01–07: donanım test kodları
+├── model/                   # Edge Impulse Arduino kütüphanesi (.zip)
+└── panel/                   # Web izleme paneli (index.html + mqtt.min.js)
 ```
 
-## Geliştirme ortamı
+## Kurulum
 
-- **Arduino IDE 2.x** ve **esp32 by Espressif Systems** kart paketi
-- Board manager URL: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+1. **Arduino IDE 2.x**'e *esp32 by Espressif Systems* kart paketini kurun
+   (Board manager URL: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`).
+2. **Tools** ayarları: Board **ESP32S3 Dev Module** · USB CDC On Boot **Disabled** · Flash Size **16MB** · PSRAM **OPI PSRAM**.
+3. Kütüphaneler: `model/` klasöründeki zip'i **Sketch → Include Library → Add .ZIP Library** ile ekleyin; **PubSubClient**'ı Kütüphane Yöneticisi'nden kurun.
+4. `firmware/09_sonicore/secrets.example.h` dosyasını aynı klasöre **secrets.h** adıyla kopyalayın; Wi-Fi bilgilerini ve isteğe bağlı Telegram bot anahtarı ile sohbet numarasını yazın. *(secrets.h GitHub'a yüklenmez.)*
+5. Kartı **UART** yazan USB-C girişinden bağlayıp `09_sonicore`'u yükleyin. Serial Monitor (115200) ekranında `MQTT BAGLANDI` görülmelidir.
+6. `panel/index.html` dosyasını (yanındaki `mqtt.min.js` ile birlikte) tarayıcıda açın. Cihaz yokken denemek için ayarlardan **Simülasyon** veri kaynağını seçin.
 
-**Tools** menüsündeki ayarlar:
+## Nasıl çalışıyor?
 
-| Ayar | Değer |
-|---|---|
-| Board | ESP32S3 Dev Module |
-| USB CDC On Boot | Disabled |
-| Flash Size | 16MB (128Mb) |
-| PSRAM | OPI PSRAM |
+- **Ses yakalama:** I²S + DMA, 16 kHz; ayrı bir FreeRTOS görevi 250 ms'lik tamponları doldurur.
+- **Sınıflandırma:** Edge Impulse (MFE öznitelikleri, alt frekans 150 Hz + 1B evrişimli ağ, int8). Her 250 ms'de son 1 s'lik ses sınıflandırılır.
+- **Karar:** Aynı ses art arda 2 kez ve en az %80 güvenle gelmeli; iki olay arası en az 4 s. Motor titrerken ve sonraki 1,5 s sesler yok sayılır.
+- **Kapı doğrulaması:** Konuşmanın kapı sanılmaması için sinyal işlemeyle "tak tak tak" kalıbı (aralarında sessizlik olan, düzenli aralıklı en az 3 kısa darbe) aranır.
+- **Kesme:** PIR çıkışı GPIO7'de yükselen kenar kesmesiyle izlenir.
 
-Kod, kartın **UART/COM** yazan USB-C girişinden yüklenir. Serial Monitor hızı 115200 baud.
+![Durum diyagramı](docs/durum_diyagrami.png)
 
-## Sistem mimarisi
+## MQTT
 
-```
-ESP32-S3 --(Wi-Fi, MQTT :1883)--> broker.hivemq.com --(MQTT/WebSocket :8884)--> Web paneli
-```
+Broker: `broker.hivemq.com` (cihaz TCP 1883 · panel `wss://mqtt-dashboard.com:8884/mqtt`) · Önek: `sonicore-x7k2/cihaz1`
 
-| MQTT konusu | İçerik |
-|---|---|
-| `<önek>/cihaz1/durum` | Her 1 sn: `{"ses":842,"odada":true,"rssi":-18,"sure":125}` |
-| `<önek>/cihaz1/olay` | Yüksek ses: `{"tur":"yuksek_ses","seviye":2210,"odada":true}` |
-| `<önek>/cihaz1/cevrimici` | `1` / `0` (son vasiyet, retained) |
-
-`<önek>` kodda ve panelde aynı olmalıdır (ör. `sonicore-x7k2`).
+| Konu | Yön | İçerik |
+|---|---|---|
+| `durum` | Cihaz → panel, her 1 s | `{"ses":..,"odada":..,"rssi":..,"sure":..,"sessiz":..,"tahmin":"..","guven":..}` |
+| `olay` | Cihaz → panel | `{"tur":"kapi","guven":0.94,"odada":true,"aksiyon":"titresim"}` |
+| `cevrimici` | Cihaz → panel | `1` / `0` (son vasiyet, retained) |
+| `komut` | Panel → cihaz | `sessiz:1` · `sessiz:0` · `test` |
 
 ## Web paneli
 
-`panel/index.html` dosyasını tarayıcıda açmanız yeterli; kurulum gerekmez. Panel broker'a WebSocket ile bağlanır ve şunları gösterir: canlı ses seviyesi grafiği, kişinin odada olup olmadığı, Wi-Fi sinyali, çalışma süresi, cihazın çevrimiçi durumu ve olay geçmişi.
+![Panel](docs/panel.png)
 
-## Gizli bilgiler
+## Model sonuçları
 
-Wi-Fi şifresi gibi bilgiler `secrets.h` dosyasında tutulur ve **GitHub'a yüklenmez** (`.gitignore`).
-İlk kullanımda ilgili klasördeki `secrets.example.h` dosyasını kopyalayıp adını `secrets.h` yapın ve kendi bilgilerinizi yazın.
+İnternet seslerinden (ESC-50) eğitilen ilk model gerçek mikrofonda alarmı tanıyamadı ve konuşmayı kapı sandı. Cihazın kendi mikrofonuyla toplanan kayıtlarla eğitilen ikinci model: doğrulama %90,1; eğitimde kullanılmayan kayıtlarda alarm %100, arka plan %96,1, bebek %54,2, kapı %37,5 (kapı için ayrıca vuruş doğrulaması kullanılır).
 
-## Durum
+![Model sonuçları](docs/model_sonuclari.png)
 
-- [x] Proje önerisi teslim edildi
-- [x] Donanım testleri: kart, RGB LED, titreşim motoru, PIR, mikrofon
-- [x] 5V sorunu çözüldü (IN-OUT pedi lehimlendi)
-- [x] Uyarı mantığının ilk sürümü (PIR kesmesi + ses eşiği → titreşim/LED)
-- [x] Wi-Fi + MQTT bağlantısı
-- [x] Web izleme paneli (ilk sürüm)
-- [ ] Ses veri seti toplama ve TinyML modeli (Edge Impulse)
-- [ ] Uyarı mantığı (PIR'a göre titreşim/LED veya Telegram bildirimi)
-- [ ] Kalıcı devre (mikrofon pinlerinin lehimi, pertinax)
+## Kaynaklar
+
+- K. J. Piczak, "ESC: Dataset for Environmental Sound Classification," ACM Multimedia 2015.
+- Edge Impulse · PubSubClient · MQTT.js · Telegram Bot API
